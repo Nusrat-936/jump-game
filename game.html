@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jump Game</title>
+
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      background: linear-gradient(to top, #a8edea, #fed6e3);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      font-family: 'Poppins', sans-serif;
+    }
+
+    .game {
+      width: 600px;
+      height: 250px;
+      background: #fff;
+      border: 3px solid #333;
+      position: relative;
+      overflow: hidden;
+      border-radius: 12px;
+    }
+
+    .hud {
+      position: absolute;
+      top: 10px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 700;
+      z-index: 10;
+      user-select: none;
+    }
+
+    .badge {
+      background: rgba(0, 0, 0, 0.08);
+      padding: 6px 10px;
+      border-radius: 10px;
+      font-size: 14px;
+    }
+
+    #player {
+      width: 50px;
+      height: 50px;
+      background-image: url('https://cdn-icons-png.flaticon.com/512/2922/2922506.png');
+      background-size: cover;
+      position: absolute;
+      bottom: 0;
+      left: 50px;
+    }
+
+    .jump {
+      animation: jump 0.7s ease-out;
+    }
+
+    @keyframes jump {
+      0% { bottom: 0; }
+      50% { bottom: 110px; }
+      100% { bottom: 0; }
+    }
+
+    .obstacle-pair {
+      position: absolute;
+      left: 600px;
+      top: 0;
+      width: 60px;
+      height: 250px;
+      animation: movePair 3.0s linear infinite;
+    }
+
+    @keyframes movePair {
+      0% { left: 600px; }
+      100% { left: -80px; }
+    }
+
+    .pipe {
+      position: absolute;
+      left: 10px;
+      width: 40px;
+      background: #26c281;
+      border: 3px solid #1a7f56;
+      border-radius: 8px;
+      box-sizing: border-box;
+    }
+
+    #pipeTop {
+      top: 0;
+      height: 80px;
+    }
+
+    #pipeBottom {
+      bottom: 0;
+      height: 80px;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="game" id="game">
+    <div class="hud">
+      <div class="badge">Score: <span id="score">0</span></div>
+      <div class="badge">Lives: <span id="lives">2</span></div>
+    </div>
+
+    <div id="player"></div>
+
+    <div class="obstacle-pair" id="pair">
+      <div class="pipe" id="pipeTop"></div>
+      <div class="pipe" id="pipeBottom"></div>
+    </div>
+  </div>
+
+  <script>
+    const player = document.getElementById("player");
+    const pair = document.getElementById("pair");
+    const pipeTop = document.getElementById("pipeTop");
+    const pipeBottom = document.getElementById("pipeBottom");
+    const scoreEl = document.getElementById("score");
+    const livesEl = document.getElementById("lives");
+
+    const GAME_WIDTH = 600;
+    const GAME_HEIGHT = 250;
+
+    const PLAYER_W = 50;
+    const GAP = 150;
+    const MIN_TOP = 30;
+    const MIN_BOTTOM = 30;
+
+    let score = 0;
+    let lives = 2;
+    let gameLocked = false;
+    let scoredThisRun = false;
+
+    function jump() {
+      if (gameLocked) return;
+      if (!player.classList.contains("jump")) {
+        player.classList.add("jump");
+        setTimeout(() => player.classList.remove("jump"), 700); // match 0.7s
+      }
+    }
+
+    const moveStep = 15;
+    function movePlayer(dx) {
+      if (gameLocked) return;
+
+      const currentLeft = parseInt(getComputedStyle(player).getPropertyValue("left"));
+      let nextLeft = currentLeft + dx;
+
+      if (nextLeft < 0) nextLeft = 0;
+      if (nextLeft > GAME_WIDTH - PLAYER_W) nextLeft = GAME_WIDTH - PLAYER_W;
+
+      player.style.left = nextLeft + "px";
+    }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.code === "Space" || e.code === "ArrowUp") jump();
+      if (e.code === "ArrowLeft") movePlayer(-moveStep);
+      if (e.code === "ArrowRight") movePlayer(moveStep);
+    });
+
+    function randomizePipes() {
+      const available = GAME_HEIGHT - GAP;
+      const maxTop = available - MIN_BOTTOM;
+
+      const topH = Math.floor(Math.random() * (maxTop - MIN_TOP + 1)) + MIN_TOP;
+      const bottomH = available - topH;
+
+      pipeTop.style.height = topH + "px";
+      pipeBottom.style.height = bottomH + "px";
+
+      scoredThisRun = false;
+    }
+
+    randomizePipes();
+    pair.addEventListener("animationiteration", randomizePipes);
+
+    function rectsOverlap(r1, r2) {
+      // forgiving hitbox
+      const shrink = 10;
+      const p = {
+        left: r1.left + shrink,
+        right: r1.right - shrink,
+        top: r1.top + shrink,
+        bottom: r1.bottom - shrink
+      };
+
+      return !(
+        p.right < r2.left ||
+        p.left > r2.right ||
+        p.bottom < r2.top ||
+        p.top > r2.bottom
+      );
+    }
+
+    function gameOverHit() {
+      lives--;
+      livesEl.textContent = lives;
+
+      if (lives > 0) {
+        alert(`💥 You hit the obstacle! Lives left: ${lives}\nPress OK to continue.`);
+        player.style.left = "50px";
+      } else {
+        gameLocked = true;
+        alert("💥 Game Over! No lives left.\nReload the page to play again.");
+      }
+    }
+
+    // ✅ MAIN LOOP MUST BE OUTSIDE gameOverHit()
+    setInterval(() => {
+      if (gameLocked) return;
+
+      const playerRect = player.getBoundingClientRect();
+      const topRect = pipeTop.getBoundingClientRect();
+      const bottomRect = pipeBottom.getBoundingClientRect();
+      const pairRect = pair.getBoundingClientRect();
+
+      if (rectsOverlap(playerRect, topRect) || rectsOverlap(playerRect, bottomRect)) {
+        gameOverHit();
+        return;
+      }
+
+      if (!scoredThisRun && pairRect.right < playerRect.left) {
+        score++;
+        scoreEl.textContent = score;
+        scoredThisRun = true;
+      }
+    }, 10);
+  </script>
+</body>
+</html>
